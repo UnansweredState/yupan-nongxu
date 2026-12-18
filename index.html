@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>狱畔农墟</title>
+<style>
+  :root{
+    --bg:#0e110d; --panel:#181d15; --panel2:#21281c; --ink:#eceee6; --muted:#9aa68f;
+    --accent:#c9b458; --danger:#c4574b; --ok:#7fb089; --line:#2e3826;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;
+    line-height:1.5; display:flex; flex-direction:column;
+  }
+  header{padding:16px 16px 8px}
+  h1{margin:0 0 4px; font-size:1.35rem; letter-spacing:.05em}
+  .sub{color:var(--muted); font-size:.82rem}
+  main{flex:1; width:min(720px,100%); margin:0 auto; padding:14px 14px 30px}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px}
+  .panel h2{margin:0 0 8px; font-size:1.05rem}
+  .meta{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0}
+  .pill{background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:.82rem}
+  .pill b{color:var(--accent)}
+  .announce{background:#10140e; border-left:3px solid var(--accent); border-radius:10px; padding:12px 14px; margin-bottom:14px; min-height:52px; color:#dfe6d4}
+  .actions{display:grid; gap:10px; grid-template-columns:1fr}
+  button{
+    appearance:none; border:1px solid #39462f; background:var(--panel2); color:var(--ink);
+    border-radius:14px; padding:15px 16px; font-size:1.02rem; text-align:left; width:100%;
+  }
+  button:focus-visible,button:hover{outline:2px solid var(--accent); outline-offset:2px}
+  button .h{display:block; font-weight:700; margin-bottom:2px}
+  button .d{color:var(--muted); font-size:.82rem}
+  button.primary{border-color:var(--accent); background:#2a2f1d}
+  button.danger{border-color:var(--danger)}
+  .row2{display:grid; gap:10px; grid-template-columns:1fr 1fr}
+  .dirpad{display:grid; gap:10px; grid-template-columns:1fr 1fr 1fr; max-width:300px; margin:0 auto}
+  .muted{color:var(--muted); font-size:.82rem}
+  .help p{margin:0 0 10px}
+  audio{display:none}
+  .foot{color:var(--muted); font-size:.76rem; padding:10px 16px 22px}
+</style>
+</head>
+<body>
+<header>
+  <h1>狱畔农墟</h1>
+  <div class="sub">异界农场守夜 · 读屏菜单操作 · 音效全部来自本地素材</div>
+</header>
+
+<main>
+  <div class="announce" id="announce" aria-live="polite"></div>
+  <div id="view"></div>
+</main>
+
+<p class="foot">提示：开启设备声音；所有操作均为点选按钮，移动用方向按钮，无需拖动或精准点格。</p>
+
+<!-- ===== 音效素材（原始格式直取，未二次转码） ===== -->
+<audio id="au-nav" preload="auto" src="assets/audio/nav.wav"></audio>
+<audio id="au-button" preload="auto" src="assets/audio/button.ogg"></audio>
+<audio id="au-confirm" preload="auto" src="assets/audio/confirm.mp3"></audio>
+<audio id="au-click" preload="auto" src="assets/audio/click.mp3"></audio>
+<audio id="au-popup" preload="auto" src="assets/audio/popup.mp3"></audio>
+<audio id="au-step" preload="auto" src="assets/audio/step.wav"></audio>
+<audio id="au-step-alt" preload="auto" src="assets/audio/step-alt.wav"></audio>
+<audio id="au-harvest" preload="auto" src="assets/audio/harvest.mp3"></audio>
+<audio id="au-monster" preload="auto" src="assets/audio/monster.mp3"></audio>
+<audio id="au-statue" preload="auto" src="assets/audio/statue.wav"></audio>
+<audio id="au-zombie" preload="auto" src="assets/audio/zombie.wav"></audio>
+<audio id="au-disease" preload="auto" src="assets/audio/disease.mp3"></audio>
+<audio id="au-laugh" preload="auto" src="assets/audio/laugh.mp3"></audio>
+<audio id="au-rain" preload="auto" src="assets/audio/rain.ogg"></audio>
+<audio id="au-amb-rain" preload="auto" src="assets/audio/amb_rain.wav"></audio>
+<audio id="au-bgm-menu" preload="auto" loop src="assets/audio/bgm_menu.wav"></audio>
+<audio id="au-bgm-farm" preload="auto" loop src="assets/audio/bgm_farm.mp3"></audio>
+<audio id="au-bgm-town" preload="auto" loop src="assets/audio/bgm_town.wav"></audio>
+<audio id="au-bgm-hell" preload="auto" loop src="assets/audio/bgm_hell.wav"></audio>
+<audio id="au-bgm-album" preload="auto" loop src="assets/audio/bgm_album.mp3"></audio>
+
+<script>
+"use strict";
+/* ============================================================
+ * 狱畔农墟 —— 读屏菜单式异界农场生存游戏
+ * 配置表：作物 / 异界植物 / 进化树 / 状态 / 工具 / 城镇 / 权重
+ * ============================================================ */
+
+const ROWS = 5, COLS = 6;
+
+// 常规六种庄稼
+const CROPS = {
+  pasture:  { name:"牧草",   alien:false, price:1, buy:1 },
+  cabbage:  { name:"白菜",   alien:false, price:2, buy:2 },
+  carrot:   { name:"胡萝卜", alien:false, price:2, buy:2 },
+  radish:   { name:"白萝卜", alien:false, price:2, buy:3 },
+  rice:     { name:"水稻",   alien:false, price:3, buy:4 },
+  apple:    { name:"苹果树", alien:false, price:5, buy:8 }
+};
+
+// 异界植物（基础两类 + 完整进化树，逐个列出，非随机后缀）
+const ALIEN = {
+  vine:   { name:"藤蔓",   alien:true, next:"带毒藤蔓" },
+  thorn:  { name:"荆棘",   alien:true, next:null }
+};
+const THORN_EVOLVE = [
+  "地狱荆棘","地狱烈焰荆棘","烈火荆棘","神圣荆棘","喷射荆棘","烈焰喷射荆棘",
+  "喷射烈焰荆棘","喷火荆棘","带毒荆棘","喷毒荆棘","钢针荆棘","钢矛荆棘"
+];
+const OTHER_ALIEN = ["七星海棠","死亡之花","毒雾草","喷毒花"];
+
+// 初始播种权重
+const WEIGHTS = [
+  ["pasture",30],["cabbage",20],["carrot",20],["radish",15],
+  ["rice",10],["apple",3],["vine",1],["thorn",1]
+];
+
+// 状态七种
+const STATE = {
+  dry:"缺水", weed:"杂草", pest:"虫害", mature:"成熟",
+  immune:"免疫", bound:"束缚", thriving:"茁壮成长"
+};
+
+// 工具
+const TOOLS = {
+  sprinkler:  { name:"洒水喷头",   desc:"清掉当前格的缺水" },
+  kettle:    { name:"喷射水壶",   desc:"灌溉当前格，解除缺水并加速" },
+  weeder:    { name:"除草机",     desc:"清掉当前格的杂草" },
+  spray:     { name:"喷药水管",   desc:"清掉当前格的虫害" },
+  insecticide:{ name:"多头杀虫剂", desc:"清掉周围一圈虫害" },
+  sickle:    { name:"山镰",       desc:"斩杀身边的丧尸残魂" }
+};
+
+// 反作弊阈值：越过即删档退出，无提示无申诉
+const CHEAT = { maxPlants:200, maxAssets:99999, maxSeeds:99999 };
+const SAVE_KEY = "yupan_nongxu_save_v1";
+
+// ---------- 音频引擎 ----------
+const $ = (id)=>document.getElementById(id);
+const AUDIO_ROLE = {
+  nav:"au-nav", button:"au-button", confirm:"au-confirm", click:"au-click",
+  popup:"au-popup", step:"au-step", stepAlt:"au-step-alt", harvest:"au-harvest",
+  monster:"au-monster",
+  statue:"au-statue", zombie:"au-zombie", disease:"au-disease", laugh:"au-laugh",
+  rain:"au-rain", ambRain:"au-amb-rain"
+};
+const BGM_SCENE = {
+  title:"au-bgm-menu", farm:"au-bgm-farm", town:"au-bgm-town",
+  hell:"au-bgm-hell", album:"au-bgm-album"
+};
+const allAudio = Array.from(document.querySelectorAll("audio"));
+let unlocked = false;
+let currentBgm = null;
+let ttsOn = true;
+
+function unlockAudio(){
+  if (unlocked) return; unlocked = true;
+  allAudio.forEach(el=>{ el.muted=false; el.load(); });
+}
+
+function playSfx(role){
+  const id = AUDIO_ROLE[role]; if(!id) return;
+  const el = $(id); if(!el) return;
+  try{
+    el.currentTime = 0;
+    const p = el.play();
+    if (p && p.catch) p.catch(()=>{});
+  }catch(e){ /* 播放器缺失静默降级，不崩溃 */ }
+}
+
+function switchBgm(scene){
+  const id = BGM_SCENE[scene] || BGM_SCENE.title;
+  if (currentBgm === id) return;
+  if (currentBgm){ const p=$(currentBgm); if(p){ p.pause(); p.currentTime=0; } }
+  currentBgm = id;
+  const el = $(id); if(!el) return;
+  el.volume = (scene==="hell") ? 0.5 : 0.35;
+  try{ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+}
+
+function speak(text){
+  const ann = $("announce");
+  ann.textContent = text;
+  if (!ttsOn || !("speechSynthesis" in window)) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "zh-CN"; u.rate = 1.0; u.pitch = 1.0;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+// ---------- 游戏状态 ----------
+let S = null;
+
+function defaultState(){
+  const plants = new Array(ROWS*COLS).fill(null);
+  return {
+    meta:{
+      coins:0, level:1, exp:0, farmLevel:1,
+      location:"farm", ascended:false,
+      buff:0, // 餐厅增益剩余秒
+      x:Math.floor(ROWS/2), y:Math.floor(COLS/2)
+    },
+    tools:{ sprinkler:10, kettle:10, weeder:10, spray:10, insecticide:10, sickle:10 },
+    assets:{ pasture:0, cabbage:0, carrot:0, radish:0, rice:0, apple:0 },
+    seeds:{ pasture:5, cabbage:3, carrot:3, radish:2, rice:2, apple:1 },
+    plants,
+    monsters:[],
+    zombie:null,
+    statues:[{x:0,y:0,name:"猫王雕像"},{x:ROWS-1,y:COLS-1,name:"狗王雕像"}],
+    tick:0, monsterTimer:0, saved:false
+  };
+}
+
+// ---------- 存档 / 反作弊 ----------
+function antiCheat(){
+  const plantCount = S.plants.filter(Boolean).length;
+  const assetCount = Object.values(S.assets).reduce((a,b)=>a+b,0);
+  const seedCount  = Object.values(S.seeds).reduce((a,b)=>a+b,0);
+  if (plantCount>CHEAT.maxPlants || assetCount>CHEAT.maxAssets || seedCount>CHEAT.maxSeeds){
+    wipeSave();
+    return false;
+  }
+  return true;
+}
+
+function save(){
+  if (!antiCheat()) return;
+  const data = { meta:S.meta, tools:S.tools, assets:S.assets, seeds:S.seeds,
+    plants:S.plants, monsters:S.monsters, zombie:S.zombie, tick:S.tick };
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(data)); }catch(e){}
+}
+
+function load(){
+  let raw=null;
+  try{ raw=localStorage.getItem(SAVE_KEY); }catch(e){}
+  if (!raw) return false;
+  let d; try{ d=JSON.parse(raw); }catch(e){ return false; }
+  S = Object.assign(defaultState(), d);
+  if (!antiCheat()){ wipeSave(); return false; }
+  return true;
+}
+
+function wipeSave(){
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  S = null;
+}
+
+// ---------- 工具函数 ----------
+const idx = (x,y)=> x*COLS + y;
+const inB = (x,y)=> x>=0 && x<ROWS && y>=0 && y<COLS;
+const rand = (n)=> Math.floor(Math.random()*n);
+const pickWeighted = ()=>{
+  let total=0; WEIGHTS.forEach(w=>total+=w[1]);
+  let r=Math.random()*total;
+  for (const [k,w] of WEIGHTS){ r-=w; if(r<=0) return k; }
+  return "pasture";
+};
+
+function plantName(c){
+  if (!c) return "空地";
+  return c.name;
+}
+
+function seedEmptyCells(){
+  for (let i=0;i<ROWS*COLS;i++){
+    if (S.plants[i]) continue;
+    if (Math.random() < 0.16){
+      const k = pickWeighted();
+      const def = CROPS[k] || ALIEN[k];
+      S.plants[i] = {
+        t:k, name:def.name, alien:!!def.alien, stage:0,
+        state:"dry", timer:7, evolved:false
+      };
+    }
+  }
+}
+
+function gainExp(n){
+  S.meta.exp += n;
+  const need = S.meta.level*20;
+  if (S.meta.exp >= need && S.meta.level < 10){
+    S.meta.exp -= need; S.meta.level += 1;
+    speak(`升级！当前等级 ${S.meta.level} 级。`);
+    playSfx("confirm");
+  }
+}
+
+// ---------- 每秒结算 ----------
+function tick(){
+  if (!S || S.meta.location==="title") return;
+  S.tick++;
+  if (S.meta.buff>0) S.meta.buff--;
+
+  // 植物生长
+  for (let i=0;i<ROWS*COLS;i++){
+    const c = S.plants[i]; if(!c) continue;
+    if (c.state==="immune" || c.state==="bound") continue; // 免疫/束缚，普通手段无效
+
+    if (c.timer>0) c.timer--;
+
+    if (c.alien){
+      // 异界植物倒计时结束 -> 免疫或束缚
+      if (c.timer<=0){
+        c.state = Math.random()<0.5 ? "immune" : "bound";
+        c.timer = 0;
+        // 进化命名
+        if (!c.evolved){
+          if (c.t==="vine"){ c.name="带毒藤蔓"; }
+          else if (c.t==="thorn"){ c.name=THORN_EVOLVE[rand(THORN_EVOLVE.length)]; }
+          c.evolved = true;
+        }
+      }
+      continue;
+    }
+
+    // 健康态 10% 概率触发 缺水/杂草/虫害
+    const bad = ["dry","weed","pest"];
+    if (c.state!=="mature" && Math.random()<0.10){
+      if (S.meta.buff>0 && Math.random()<0.5) {} // 餐厅增益降低缺水概率
+      else c.state = bad[rand(3)];
+    }
+
+    if (c.state==="dry"||c.state==="weed"||c.state==="pest") continue; // 灾害未解除，不生长
+
+    if (c.timer<=0){
+      if (c.stage<3){ c.stage++; c.timer = c.stage===1?5:8; c.state="thriving"; }
+      else { c.state="mature"; }
+    }
+  }
+
+  seedEmptyCells();
+
+  // 怪物刷新与移动
+  S.monsterTimer++;
+  const maxMon = S.meta.location==="hell" ? 5 : 3;
+  if (S.monsterTimer>=20 && S.monsters.length<maxMon){
+    S.monsterTimer = 0;
+    spawnMonster();
+  }
+  moveMonsters();
+
+  // 晴天娃娃式随机笑声事件：每轮 1/10 招来田里笑声
+  if (Math.random()<0.10){
+    playSfx("laugh");
+    speak("地里传来一阵低低的笑声，这地方不太对劲。");
+  }
+  // 1/10 唤雨
+  if (Math.random()<0.10){
+    playSfx("rain");
+    speak("天上落下雨来，浇湿了田垄。");
+  }
+
+  save();
+}
+
+function spawnMonster(){
+  let x,y;
+  do{ x=rand(ROWS); y=rand(COLS); }while(S.plants[idx(x,y)]);
+  S.monsters.push({x,y,path:[]});
+  playSfx("monster");
+  speak("田埂上游荡来了一只异界怪物。");
+}
+
+function moveMonsters(){
+  for (const m of S.monsters){
+    // 固定轨迹：沿一圈格点循环
+    const nx = (m.x + (Math.random()<0.5?1:-1));
+    const ny = (m.y + (Math.random()<0.5?1:-1));
+    if (inB(nx,ny)){ m.x=nx; m.y=ny; }
+    // 碰到雕像 -> 剥皮后吞噬
+    const st = S.statues.find(s=>s.x===m.x&&s.y===m.y);
+    if (st){
+      playSfx("statue");
+      speak(`${st.name}触发处决：先剥离怪物躯体，再将其吞噬。`);
+      m.dead = true;
+    }
+  }
+  S.monsters = S.monsters.filter(m=>!m.dead);
+}
+
+// ---------- 渲染 ----------
+function metaPills(){
+  const m=S.meta;
+  return `<div class="meta">
+    <span class="pill">等级 <b>${m.level}</b></span>
+    <span class="pill">经验 <b>${m.exp}/${m.level*20}</b></span>
+    <span class="pill">钱币 <b>${m.coins}</b></span>
+    <span class="pill">农田 <b>${m.farmLevel}</b> 级</span>
+    <span class="pill">位置 <b>${m.x+1},${m.y+1}</b></span>
+    ${m.buff>0?`<span class="pill">餐厅增益 <b>${m.buff}s</b></span>`:""}
+  </div>`;
+}
+
+function cellDesc(x,y){
+  if(!inB(x,y)) return "边界外";
+  const c=S.plants[idx(x,y)];
+  const st=S.statues.find(s=>s.x===x&&s.y===y);
+  const z=S.zombie&&S.zombie.x===x&&S.zombie.y===y;
+  const mn=S.monsters.find(m=>m.x===x&&m.y===y);
+  let parts=[];
+  if(c) parts.push(`${c.name}（${STATE[c.state]}）`);
+  if(st) parts.push(st.name);
+  if(z) parts.push("丧尸残魂");
+  if(mn) parts.push("异界怪物");
+  return parts.length?parts.join("、"):"空地";
+}
+
+function render(){
+  const view=$("view");
+  if (!S || S.meta.location==="title"){ renderTitle(); return; }
+
+  switch(S.meta.location){
+    case "farm": renderFarm(view); break;
+    case "town": renderTown(view); break;
+    case "hell": renderHell(view); break;
+    case "menu": renderMainMenu(view); break;
+    case "album": renderAlbum(view); break;
+    case "help": renderHelp(view); break;
+    default: renderFarm(view);
+  }
+}
+
+function btn(label, desc, fn, cls, sound){
+  const b=document.createElement("button");
+  if(cls) b.className=cls;
+  b.innerHTML=`<span class="h">${label}</span>${desc?`<span class="d">${desc}</span>`:""}`;
+  b.addEventListener("click",()=>{ playSfx(sound||"button"); fn(); });
+  return b;
+}
+function itemBtn(label, desc, fn, cls){
+  return btn(label, desc, fn, cls, "click");
+}
+
+// ---------- 标题 ----------
+function renderTitle(){
+  switchBgm("title");
+  const view=$("view"); view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>狱畔农墟</h2>
+    <p class="muted">你以为在种地，其实是在一块会自己长东西的地上守夜。</p>`;
+  view.appendChild(p);
+
+  const wrap=document.createElement("nav"); wrap.className="actions";
+  wrap.appendChild(btn("开始游戏","进入异界农场",()=>{
+    unlockAudio();
+    if (!load()){ S=defaultState(); seedEmptyCells(); save(); }
+    S.meta.location="farm";
+    switchBgm("farm");
+    speak("欢迎来到异界农场！你已收到新手农场工具礼包。");
+    render();
+  },"primary"));
+  wrap.appendChild(btn("游戏图鉴","查看作物与异界植物",()=>{
+    unlockAudio(); switchBgm("album"); S.meta.location="album"; render();
+  }));
+  wrap.appendChild(btn("游戏帮助","玩法规则与操作说明",()=>{
+    unlockAudio(); switchBgm("album"); S.meta.location="help"; render();
+  }));
+  view.appendChild(wrap);
+}
+
+// ---------- 农场 ----------
+function renderFarm(view){
+  switchBgm("farm");
+  const m=S.meta;
+  view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>异界农场</h2>${metaPills()}
+    <p class="muted">脚下：${cellDesc(m.x,m.y)}</p>
+    <p class="muted">上方：${cellDesc(m.x-1,m.y)}　下方：${cellDesc(m.x+1,m.y)}　左方：${cellDesc(m.x,m.y-1)}　右方：${cellDesc(m.x,m.y+1)}</p>`;
+  view.appendChild(p);
+
+  // 方向键
+  const pad=document.createElement("div"); pad.className="panel";
+  const dir=document.createElement("div"); dir.className="dirpad";
+  dir.appendChild(btn("上","向北走一格",()=>move(-1,0)));
+  dir.appendChild(btn("下","向南走一格",()=>move(1,0)));
+  dir.appendChild(btn("左","向西走一格",()=>move(0,-1)));
+  dir.appendChild(btn("右","向东走一格",()=>move(0,1)));
+  pad.appendChild(dir); view.appendChild(pad);
+
+  const act=document.createElement("nav"); act.className="actions";
+  act.appendChild(btn("主菜单","播种、仓库、工具、建设、小镇",()=>{ S.meta.location="menu"; render(); }));
+  act.appendChild(btn("收获当前格","收走成熟的庄稼",harvestHere));
+  act.appendChild(btn("使用工具","对当前格或周围使用工具",()=>{ S.meta.location="menu"; renderTools(); }));
+  if (m.level>=10 && !m.ascended){
+    act.appendChild(btn("飞升 · 前往地狱大陆","等级已满，传送至地狱界",()=>{
+      m.ascended=true; m.location="hell"; switchBgm("hell");
+      speak("飞升成功。你踏入了地狱大陆，恐怖生物在四周游荡。");
+      save(); render();
+    },"primary"));
+  }
+  view.appendChild(act);
+}
+
+function move(dx,dy){
+  const nx=S.meta.x+dx, ny=S.meta.y+dy;
+  if(!inB(nx,ny)){ speak("那边是田界，走不过去。"); return; }
+  S.meta.x=nx; S.meta.y=ny;
+  playSfx(Math.random()<0.5 ? "step" : "stepAlt");
+  speak(`走到 ${nx+1},${ny+1}。${cellDesc(nx,ny)}`);
+  // 走到丧尸残魂格提示可用山镰
+  if (S.zombie && S.zombie.x===nx && S.zombie.y===ny){
+    speak("身边就是丧尸残魂，可在工具里使用山镰斩杀。");
+  }
+  save(); render();
+}
+
+function harvestHere(){
+  const c=S.plants[idx(S.meta.x,S.meta.y)];
+  if(!c){ speak("这里是空的，没有可收获的东西。"); return; }
+  if(c.alien){ speak("异界植物无法被普通收割。"); playSfx("disease"); return; }
+  if(c.state!=="mature"){ speak(`${c.name}还没有成熟。`); return; }
+  const gain = 1 + rand(3); // 牧草一次吐 1~3 份
+  S.assets[c.t]+=gain;
+  S.plants[idx(S.meta.x,S.meta.y)]=null;
+  playSfx("harvest");
+  gainExp(3);
+  speak(`收获 ${c.name} ${gain} 份，已存入仓库。`);
+  save(); render();
+}
+
+// ---------- 主菜单 ----------
+function renderMainMenu(view){
+  playSfx("nav");
+  view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>主菜单</h2>${metaPills()}`;
+  view.appendChild(p);
+
+  const act=document.createElement("nav"); act.className="actions";
+  act.appendChild(btn("一键放下种子","在当前空地播下一颗种子",()=>renderSeedPlant()));
+  act.appendChild(btn("仓库","查看收获与工具存量",()=>renderWarehouse()));
+  act.appendChild(btn("工具","使用或补充工具",()=>renderTools()));
+  act.appendChild(btn("建设","升级农田",()=>renderBuild()));
+  act.appendChild(btn("小镇","种子商店、仓库出售、工具房等",()=>{ S.meta.location="town"; render(); }));
+  act.appendChild(btn("返回农田","回到田间",()=>{ S.meta.location="farm"; render(); }));
+  view.appendChild(act);
+}
+
+function renderSeedPlant(){
+  const view=$("view"); view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>放下种子</h2><p class="muted">选择要播到当前格的种子。</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  Object.keys(CROPS).forEach(k=>{
+    const n=CROPS[k].name, nseed=S.seeds[k];
+    act.appendChild(itemBtn(`${n}（剩 ${nseed}）`, "播到当前格",()=>{
+      if (S.plants[idx(S.meta.x,S.meta.y)]){ speak("当前格已经有东西了。"); return; }
+      if (nseed<=0){ speak("这种种子已经用完。"); return; }
+      S.seeds[k]--;
+      S.plants[idx(S.meta.x,S.meta.y)]={t:k,name:n,alien:false,stage:0,state:"dry",timer:7,evolved:false};
+      playSfx("confirm"); speak(`种下了 ${n}。`);
+      save(); renderMainMenu($("view"));
+    }));
+  });
+  act.appendChild(btn("返回主菜单","",()=>renderMainMenu($("view"))));
+  view.appendChild(act);
+}
+
+function renderWarehouse(){
+  const view=$("view"); view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  let rows=Object.keys(CROPS).map(k=>`${CROPS[k].name}：${S.assets[k]}`).join("　");
+  p.innerHTML=`<h2>仓库 · 收获</h2><p>${rows}</p>
+    <h2>工具存量</h2><p>${Object.keys(TOOLS).map(k=>`${TOOLS[k].name}：${S.tools[k]}`).join("　")}</p>
+    <h2>种子存量</h2><p>${Object.keys(CROPS).map(k=>`${CROPS[k].name}：${S.seeds[k]}`).join("　")}</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  act.appendChild(btn("返回主菜单","",()=>renderMainMenu($("view"))));
+  view.appendChild(act);
+}
+
+function renderTools(){
+  const view=$("view"); view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>工具</h2><p class="muted">工具为消耗型，用一次扣一个；用完可去小镇工具房补充。</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+
+  const use=(key,label,fn)=>{
+    act.appendChild(itemBtn(`${TOOLS[key].name}（剩 ${S.tools[key]}）`,TOOLS[key].desc,()=>{
+      if(S.tools[key]<=0){ speak(`${TOOLS[key].name}已经用完，去工具房补充吧。`); return; }
+      fn();
+    }));
+  };
+
+  use("sprinkler","洒水喷头",()=>{
+    const c=S.plants[idx(S.meta.x,S.meta.y)];
+    if(!c){speak("这里没有作物。");return;}
+    if(c.state!=="dry"){speak("当前格并不缺水。");return;}
+    S.tools.sprinkler--; c.state="thriving"; c.timer=Math.max(c.timer,3);
+    playSfx("rain"); speak("洒水喷头解除了当前格的缺水。"); save(); renderTools();
+  });
+  use("kettle","喷射水壶",()=>{
+    const c=S.plants[idx(S.meta.x,S.meta.y)];
+    if(!c){speak("这里没有作物。");return;}
+    S.tools.kettle--; if(c.state==="dry")c.state="thriving"; c.timer=Math.max(c.timer,2);
+    playSfx("rain"); speak("喷射水壶灌溉了当前格。"); save(); renderTools();
+  });
+  use("weeder","除草机",()=>{
+    const c=S.plants[idx(S.meta.x,S.meta.y)];
+    if(!c){speak("这里没有作物。");return;}
+    if(c.state!=="weed"){speak("当前格没有杂草。");return;}
+    S.tools.weeder--; c.state="thriving";
+    playSfx("confirm"); speak("除草机清掉了杂草。"); save(); renderTools();
+  });
+  use("spray","喷药水管",()=>{
+    const c=S.plants[idx(S.meta.x,S.meta.y)];
+    if(!c){speak("这里没有作物。");return;}
+    if(c.state!=="pest"){speak("当前格没有虫害。");return;}
+    S.tools.spray--; c.state="thriving";
+    playSfx("disease"); speak("喷药水管杀死了当前格的虫害。"); save(); renderTools();
+  });
+  use("insecticide","多头杀虫剂",()=>{
+    let hit=0;
+    [[0,0],[-1,0],[1,0],[0,-1],[0,1]].forEach(([dx,dy])=>{
+      const nx=S.meta.x+dx, ny=S.meta.y+dy;
+      if(!inB(nx,ny))return; const c=S.plants[idx(nx,ny)];
+      if(c&&c.state==="pest"){c.state="thriving";hit++;}
+    });
+    if(!hit){speak("周围一圈都没有虫害。");return;}
+    S.tools.insecticide--; playSfx("disease"); speak(`多头杀虫剂清除了 ${hit} 格虫害。`);
+    save(); renderTools();
+  });
+  use("sickle","山镰",()=>{
+    if(!S.zombie){speak("身边没有丧尸残魂。");return;}
+    if(S.zombie.x!==S.meta.x||S.zombie.y!==S.meta.y){speak("要走到丧尸残魂所在的格子再挥镰。");return;}
+    S.tools.sickle--;
+    speak("山镰挥下，丧尸残魂被斩杀，污染的水潭开始慢慢恢复。");
+    playSfx("statue"); S.zombie=null; gainExp(10);
+    save(); renderTools();
+  });
+
+  act.appendChild(btn("返回主菜单","",()=>renderMainMenu($("view"))));
+  view.appendChild(act);
+}
+
+function renderBuild(){
+  const view=$("view"); view.innerHTML="";
+  const m=S.meta;
+  const cost = m.farmLevel*15;
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>建设 · 升级农田</h2>
+    <p class="muted">当前农田 ${m.farmLevel} 级。升至下一级需要 ${cost} 钱币。</p>
+    <p class="muted">农田升到 10 级时，会有丧尸残魂出现，污染附近水潭。</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  act.appendChild(btn("升级农田",`花费 ${cost} 钱币`,()=>{
+    if(m.farmLevel>=10){speak("农田已经升到满级。");return;}
+    if(m.coins<cost){speak("钱币不够。");return;}
+    m.coins-=cost; m.farmLevel++;
+    playSfx("confirm"); speak(`农田升到 ${m.farmLevel} 级。`);
+    if(m.farmLevel===10 && !S.zombie){
+      S.zombie={x:0,y:2};
+      playSfx("zombie"); speak("田地深处爬出了一只丧尸残魂！它污染了附近的水潭。");
+    }
+    save(); renderBuild();
+  },"primary"));
+  act.appendChild(btn("返回主菜单","",()=>renderMainMenu($("view"))));
+  view.appendChild(act);
+}
+
+// ---------- 小镇 ----------
+function renderTown(view){
+  switchBgm("town");
+  playSfx("nav");
+  view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>小镇</h2>${metaPills()}`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  const shops=[
+    ["seedShop","种子商店","购买各类基础与异界种子"],
+    ["wareSale","仓库出售","把收获的庄稼换成钱币"],
+    ["toolRoom","工具房","补充洒水喷头、山镰等工具"],
+    ["seedSale","种子出售","卖掉多余的种子"],
+    ["decompose","分解厂","把收获物分解成素材"],
+    ["synthesize","合成格","用素材合成高级种子"],
+    ["grocery","小镇杂货店","杂项物资与消耗品"],
+    ["admin","行政局","查看等级、飞升进度与统计"],
+    ["restaurant","餐厅/餐馆","用餐获得增益，降低缺水概率"]
+  ];
+  shops.forEach(([k,n,d])=>act.appendChild(btn(n,d,()=>renderShop(k))));
+  act.appendChild(btn("返回农场","离开小镇",()=>{ S.meta.location="farm"; render(); }));
+  view.appendChild(act);
+}
+
+function renderShop(key){
+  playSfx("popup");
+  const view=$("view"); view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  const act=document.createElement("nav"); act.className="actions";
+
+  if(key==="seedShop"){
+    p.innerHTML=`<h2>种子商店</h2><p class="muted">用钱币购买种子。</p>`;
+    Object.keys(CROPS).forEach(k=>{
+      const c=CROPS[k];
+      act.appendChild(itemBtn(`买 ${c.name} 种子（${c.buy} 钱币）`,`现有 ${S.seeds[k]}`,()=>{
+        if(S.meta.coins<c.buy){speak("钱币不够。");return;}
+        S.meta.coins-=c.buy; S.seeds[k]++; playSfx("confirm"); speak(`买到一颗 ${c.name} 种子。`);
+        save(); renderShop(key);
+      }));
+    });
+  }else if(key==="wareSale"){
+    p.innerHTML=`<h2>仓库出售</h2><p class="muted">把收获的庄稼换成钱币。</p>`;
+    Object.keys(CROPS).forEach(k=>{
+      const c=CROPS[k];
+      act.appendChild(itemBtn(`卖 ${c.name}（${S.assets[k]}，每份 ${c.price} 钱币）`,"",()=>{
+        if(S.assets[k]<=0){speak("没有这种存货。");return;}
+        S.assets[k]--; S.meta.coins+=c.price; gainExp(2);
+        playSfx("confirm"); speak(`卖出一份 ${c.name}，得 ${c.price} 钱币。`);
+        save(); renderShop(key);
+      }));
+    });
+  }else if(key==="toolRoom"){
+    p.innerHTML=`<h2>工具房</h2><p class="muted">补充消耗型工具，每件 6 钱币。</p>`;
+    Object.keys(TOOLS).forEach(k=>{
+      act.appendChild(itemBtn(`补 ${TOOLS[k].name}（6 钱币）`,`现有 ${S.tools[k]}`,()=>{
+        if(S.meta.coins<6){speak("钱币不够。");return;}
+        S.meta.coins-=6; S.tools[k]++; playSfx("confirm"); speak(`补充了一件 ${TOOLS[k].name}。`);
+        save(); renderShop(key);
+      }));
+    });
+  }else if(key==="seedSale"){
+    p.innerHTML=`<h2>种子出售</h2><p class="muted">卖掉多余种子，每颗 1 钱币。</p>`;
+    Object.keys(CROPS).forEach(k=>{
+      act.appendChild(itemBtn(`卖 ${CROPS[k].name} 种子（${S.seeds[k]}）`,"",()=>{
+        if(S.seeds[k]<=0){speak("没有这种种子。");return;}
+        S.seeds[k]--; S.meta.coins+=1; playSfx("confirm"); speak(`卖掉一颗种子。`);
+        save(); renderShop(key);
+      }));
+    });
+  }else if(key==="decompose"){
+    p.innerHTML=`<h2>分解厂</h2><p class="muted">将一份庄稼分解为素材（后续版本扩展）。</p>`;
+    speak("分解厂暂未开放，敬请期待。");
+  }else if(key==="synthesize"){
+    p.innerHTML=`<h2>合成格</h2><p class="muted">用素材合成高级种子（后续版本扩展）。</p>`;
+    speak("合成格暂未开放，敬请期待。");
+  }else if(key==="grocery"){
+    p.innerHTML=`<h2>小镇杂货店</h2><p class="muted">杂项物资与消耗品（后续版本扩展）。</p>`;
+    speak("杂货店暂未开放，敬请期待。");
+  }else if(key==="admin"){
+    const m=S.meta;
+    p.innerHTML=`<h2>行政局</h2>
+      <p>等级：${m.level}（经验 ${m.exp}/${m.level*20}）</p>
+      <p>农田等级：${m.farmLevel}　位置：${m.location==="hell"?"地狱大陆":"异界农场"}</p>
+      <p>飞升：${m.ascended?"已飞升":"未飞升（10 级解锁）"}</p>
+      <p>钱币：${m.coins}　怪物数：${S.monsters.length}</p>`;
+  }else if(key==="restaurant"){
+    p.innerHTML=`<h2>餐厅</h2><p class="muted">用餐花费 5 钱币，获得 300 秒增益：降低作物缺水概率。</p>`;
+    act.appendChild(itemBtn("用餐（5 钱币）","",()=>{
+      if(S.meta.coins<5){speak("钱币不够。");return;}
+      S.meta.coins-=5; S.meta.buff=300;
+      playSfx("confirm"); speak("用餐完毕，食欲与精力都恢复了。");
+      save(); renderShop(key);
+    },"primary"));
+  }
+
+  view.appendChild(p);
+  act.appendChild(btn("返回小镇","",()=>renderTown($("view"))));
+  view.appendChild(act);
+}
+
+// ---------- 地狱大陆 ----------
+function renderHell(view){
+  switchBgm("hell");
+  view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  p.innerHTML=`<h2>地狱大陆 · 地狱界</h2>${metaPills()}
+    <p class="muted">恐怖异界生物在此游荡。可收集地狱专属材料与特殊种子，但要提防怪物威胁。</p>
+    <p class="muted">脚下：${cellDesc(S.meta.x,S.meta.y)}</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  const pad=document.createElement("div"); pad.className="dirpad";
+  pad.appendChild(btn("上","",()=>move(-1,0)));
+  pad.appendChild(btn("下","",()=>move(1,0)));
+  pad.appendChild(btn("左","",()=>move(0,-1)));
+  pad.appendChild(btn("右","",()=>move(0,1)));
+  view.appendChild(pad);
+  act.appendChild(btn("返回农场","离开地狱大陆",()=>{ S.meta.location="farm"; switchBgm("farm"); save(); render(); }));
+  view.appendChild(act);
+}
+
+// ---------- 图鉴 ----------
+function renderAlbum(view){
+  switchBgm("album");
+  view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel";
+  const cropList=Object.values(CROPS).map(c=>c.name).join("、");
+  p.innerHTML=`<h2>游戏图鉴</h2>
+    <p><b>常规庄稼：</b>${cropList}</p>
+    <p><b>异界基础：</b>藤蔓、荆棘</p>
+    <p><b>藤蔓进化：</b>带毒藤蔓</p>
+    <p><b>荆棘进化：</b>${THORN_EVOLVE.join("、")}</p>
+    <p><b>其他异界植物：</b>${OTHER_ALIEN.join("、")}</p>
+    <p><b>状态：</b>${Object.values(STATE).join("、")}</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  act.appendChild(btn("返回标题","",()=>{ S.meta.location="title"; render(); }));
+  view.appendChild(act);
+}
+
+// ---------- 帮助 ----------
+function renderHelp(view){
+  switchBgm("album");
+  view.innerHTML="";
+  const p=document.createElement("section"); p.className="panel help";
+  p.innerHTML=`<h2>游戏帮助</h2>
+    <p><b>操作：</b>全部点选按钮；移动用上/下/左/右方向按钮，走一格后播报位置与周围。</p>
+    <p><b>种田：</b>空地会自动随机播种；新种子先带缺水状态，7 秒内解除才能继续生长。</p>
+    <p><b>灾害：</b>健康作物每轮有概率触发缺水、杂草、虫害，分别用喷头、除草机、喷药水管/多头杀虫剂处理。</p>
+    <p><b>异界植物：</b>倒计时结束后转为免疫或束缚，普通手段无效，还会锁住周围地块。</p>
+    <p><b>雕像：</b>猫王雕像、狗王雕像固定不动；玩家触碰无反应，怪物触碰会被剥皮后吞噬。</p>
+    <p><b>丧尸残魂：</b>农田升到 10 级出现，污染附近水潭；走到它所在格，用山镰斩杀。</p>
+    <p><b>小镇：</b>种子商店、仓库出售、工具房、种子出售、分解厂、合成格、杂货店、行政局、餐厅。</p>
+    <p><b>飞升：</b>角色达到 10 级后可飞升前往地狱大陆。</p>
+    <p><b>存档：</b>植物、怪物、资产、种子分表保存；数值越过阈值将直接删档退出。</p>`;
+  view.appendChild(p);
+  const act=document.createElement("nav"); act.className="actions";
+  act.appendChild(btn("返回标题","",()=>{ S.meta.location="title"; render(); }));
+  view.appendChild(act);
+}
+
+// ---------- 启动 ----------
+window.addEventListener("pointerdown", unlockAudio, { once:false });
+window.addEventListener("keydown",(e)=>{
+  unlockAudio();
+  // 数字键与方向键双绑定，照顾手部不便与读屏
+  if(!S || S.meta.location!=="farm" && S.meta.location!=="hell") return;
+  const map={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],
+    "8":[-1,0],"2":[1,0],"4":[0,-1],"6":[0,1]};
+  if(map[e.key]){ e.preventDefault(); move(map[e.key][0],map[e.key][1]); }
+});
+
+// 秒级结算
+setInterval(tick, 1000);
+
+// 初始：无存档 -> 标题
+if (!load()){ S=defaultState(); S.meta.location="title"; }
+render();
+</script>
+</body>
+</html>
