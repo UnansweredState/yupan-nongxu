@@ -28,16 +28,23 @@
 | confirm | 菜单确认音 |
 | click | 列表单击音 |
 | popup | 弹窗出现音 |
-| step / harvest / monster / statue / zombie / disease / laugh / rain | 脚步、收获、怪物、雕像处决、丧尸残魂、虫害、笑声、雨 |
+| step / step-alt | 田间脚步（泥地靴步，两步交替） |
+| harvest / monster / statue / zombie / disease / laugh / rain | 收获、怪物、雕像处决、丧尸残魂、虫害、笑声、雨 |
 | bgm-menu / bgm-farm / bgm-town / bgm-hell / bgm-album | 主菜单、农场、小镇、地狱大陆、图鉴/帮助各场景背景音乐 |
 
-音频在首次点按手势内解锁；播放器缺失时静默降级，不崩溃。
+音频均按原始格式（mp3 / wav / ogg）直取自提供的素材包，未二次转码；
+脚步取自素材包中标注为 Game Footsteps 的泥地靴步素材。音频在首次点按手势内解锁，
+播放器缺失时静默降级，不崩溃。
+
+## 在线游玩
+
+- GitHub Pages：https://unansweredstate.github.io/yupan-nongxu/
 
 ## 运行
 
 纯静态页面，无需构建依赖：
 
-1. 用手机浏览器或桌面浏览器打开 `index.html`；
+1. 用手机浏览器打开上面的在线地址，或本地打开 `index.html`；
 2. 保持 `assets/audio/` 目录与 `index.html` 同级；
 3. 建议开启系统读屏与设备声音。
 
